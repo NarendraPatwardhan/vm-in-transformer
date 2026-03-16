@@ -7,7 +7,7 @@ from transformer.config import (
     D_MODEL, SEQ_LEN, DIM_POS_ENC, N_POS_BITS, DIM_VALUE,
     DIM_PC_PTR, TEMPERATURE,
 )
-from compiler.hull_addressing import make_position_selector_weights, make_self_attention_weights
+from layers.addressing import make_position_selector_weights, make_self_attention_weights
 
 
 def _make_test_matrix() -> torch.Tensor:

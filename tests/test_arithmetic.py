@@ -1,7 +1,7 @@
 """Tests for ReLU arithmetic circuits."""
 
 import torch
-from compiler.arithmetic import (
+from layers.primitives import (
     scalar_add_weights, scalar_sub_weights, scalar_zero_test_weights, apply_mlp,
 )
 from transformer.config import D_MODEL

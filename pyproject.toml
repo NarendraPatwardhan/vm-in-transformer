@@ -1,11 +1,15 @@
 [project]
 name = "wasm-in-transformer"
 version = "0.1.0"
-description = "Add your description here"
+description = "A virtual machine compiled into transformer weights — executing programs via matrix multiplication, not Python"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.4.3",
-    "pytest>=9.0.2",
     "torch>=2.10.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
 ]

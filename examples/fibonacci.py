@@ -12,37 +12,9 @@ prog = assemble(
     "STORE 0\n"    # 1: mem[0] = 0
     "PUSH 1\n"     # 2: fib(1) = 1
     "STORE 1\n"    # 3: mem[1] = 1
-    "PUSH 7\n"     # 4: counter = 7 (compute 7 more terms: fib(2)..fib(8))
-    "STORE 2\n"    # 5: mem[2] = counter
-    # Loop: compute next fibonacci
-    "LOAD 0\n"     # 6: push mem[0] (fib(n-2))
-    "LOAD 1\n"     # 7: push mem[1] (fib(n-1))
-    "ADD\n"        # 8: fib(n) = fib(n-2) + fib(n-1)
-    "LOAD 1\n"     # 9: push mem[1]
-    "STORE 0\n"    # 10: mem[0] = old mem[1] (shift)
-    "STORE 1\n"    # 11: mem[1] = fib(n) (new value)
-    # Decrement counter
-    "LOAD 2\n"     # 12: push counter
-    "PUSH 1\n"     # 13: push 1
-    "SUB\n"        # 14: counter - 1
-    "DUP\n"        # 15: dup for zero test
-    "STORE 2\n"    # 16: mem[2] = new counter
-    "JZ 19\n"      # 17: if counter == 0, jump to halt
-    "PUSH 0\n"     # 18: push 0
-    "JZ 6\n"       # 19: unconditional jump back... wait, this won't work
-    # JZ at 19 is also the halt target. Let me fix:
-)
-
-# Fixed version with separate halt location
-prog = assemble(
-    # Initialize
-    "PUSH 0\n"     # 0: fib(0) = 0
-    "STORE 0\n"    # 1: mem[0] = 0
-    "PUSH 1\n"     # 2: fib(1) = 1
-    "STORE 1\n"    # 3: mem[1] = 1
     "PUSH 7\n"     # 4: counter = 7
     "STORE 2\n"    # 5: mem[2] = counter
-    # Loop
+    # Loop: compute next fibonacci number
     "LOAD 0\n"     # 6: push fib(n-2)
     "LOAD 1\n"     # 7: push fib(n-1)
     "ADD\n"        # 8: fib(n) = fib(n-2) + fib(n-1)

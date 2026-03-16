@@ -1,4 +1,4 @@
-"""Compute N! using the TransformerVM."""
+"""Compute sum(1..N) using the TransformerVM with loops and memory."""
 
 from vm.program import assemble
 from vm.reference_interpreter import run as ref_run

@@ -1,6 +1,6 @@
 """TransformerVM: executes programs by looping compiled transformer layers.
 
-Each iteration: one forward pass through 9 compiled layers = one instruction.
+Each iteration: one forward pass through 10 compiled layers = one instruction.
 No Python logic in the execution loop — all computation is in the weights.
 """
 
@@ -9,11 +9,10 @@ from vm.isa import Opcode, decode_opcode
 from vm.state import VMState
 from vm.program import Program
 from transformer.encoding import encode_state, decode_state
-from transformer.layer import TransformerLayer
 from transformer.weight_compiler import compile_layers
 from transformer.config import (
-    DIM_FETCHED_OPCODE, N_OPCODE_BITS,
-    COL_WORK,
+    DIM_OPCODE, DIM_PC_FLAG, DIM_FETCHED_OPCODE, N_OPCODE_BITS,
+    PROGRAM_OFFSET, N_PROGRAM, COL_WORK,
 )
 
 
@@ -21,7 +20,7 @@ class TransformerVM:
     """Executes programs using compiled transformer layers.
 
     The entire instruction cycle (fetch, decode, execute, write-back, cleanup)
-    is implemented in 9 transformer layers with hardcoded weights.
+    is implemented in 10 transformer layers with hardcoded weights.
     The only Python in the loop is reading the opcode to check for HALT.
     """
 
@@ -44,10 +43,7 @@ class TransformerVM:
             if state.halted:
                 break
 
-            # Check current instruction before executing
-            # (read opcode from the program column at PC to detect HALT)
-            opcode_bits = []
-            from transformer.config import DIM_OPCODE, DIM_PC_FLAG, PROGRAM_OFFSET, N_PROGRAM
+            # Read opcode at PC to detect HALT before executing
             pc_col = -1
             for i in range(N_PROGRAM):
                 if X[DIM_PC_FLAG, PROGRAM_OFFSET + i].item() > 0.5:
@@ -55,17 +51,13 @@ class TransformerVM:
                     break
             if pc_col >= 0:
                 opcode_bits = X[DIM_OPCODE:DIM_OPCODE + N_OPCODE_BITS, pc_col].tolist()
-                opcode = decode_opcode(opcode_bits)
-                if opcode == Opcode.HALT:
+                if decode_opcode(opcode_bits) == Opcode.HALT:
                     state = state.clone()
                     state.halted = True
                     trace.append(state)
                     break
 
-            # Execute one instruction: pure forward pass through compiled layers
             X = self.forward(X)
-
-            # Decode the new state from the matrix
             state = decode_state(X, len(program))
             trace.append(state.clone())
 
