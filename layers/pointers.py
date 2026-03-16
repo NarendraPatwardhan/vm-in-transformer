@@ -24,10 +24,10 @@ def make_compute_new_pointers_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.T
     sp_columns = [STACK_OFFSET - 1] + [STACK_OFFSET + si for si in range(N_STACK)]
     n_sp = len(sp_columns)
 
-    delta_plus_flags = [Opcode.PUSH, Opcode.DUP, Opcode.LOAD, Opcode.CALL]
-    delta_minus_flags = [Opcode.POP, Opcode.ADD, Opcode.SUB, Opcode.STORE, Opcode.JZ,
-                         Opcode.GT, Opcode.MUL, Opcode.DIV, Opcode.RET]
-    delta_zero_flags = [Opcode.NOP, Opcode.SWAP, Opcode.HALT]
+    delta_plus_flags = [Opcode.CALL, Opcode.PUSH, Opcode.DUP, Opcode.LOAD]
+    delta_minus_flags = [Opcode.JZ, Opcode.RET, Opcode.POP, Opcode.STORE,
+                         Opcode.ADD, Opcode.SUB, Opcode.MUL, Opcode.DIV, Opcode.GT]
+    delta_zero_flags = [Opcode.NOP, Opcode.HALT, Opcode.SWAP]
 
     # Instructions where PC = PC+1 (normal advance)
     pc_plus1_flags = [op for op in Opcode

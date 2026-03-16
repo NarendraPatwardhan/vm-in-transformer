@@ -1,4 +1,4 @@
-"""Reference interpreter for the toy stack-based VM."""
+"""Reference interpreter for the stack-based VM."""
 
 from vm.isa import Opcode
 from vm.state import VMState
@@ -16,27 +16,35 @@ def step(state: VMState, program: Program) -> VMState:
     instr = program[s.pc]
 
     match instr.opcode:
+        # Control flow
         case Opcode.NOP:
             s.pc += 1
 
+        case Opcode.HALT:
+            s.halted = True
+
+        case Opcode.JZ:
+            val = s.pop()
+            if val == 0:
+                s.pc = instr.operand
+            else:
+                s.pc += 1
+
+        case Opcode.CALL:
+            s.push(s.pc + 1)
+            s.pc = instr.operand
+
+        case Opcode.RET:
+            addr = s.pop()
+            s.pc = addr
+
+        # Stack manipulation
         case Opcode.PUSH:
             s.push(instr.operand)
             s.pc += 1
 
         case Opcode.POP:
             s.pop()
-            s.pc += 1
-
-        case Opcode.ADD:
-            b = s.pop()
-            a = s.pop()
-            s.push(a + b)
-            s.pc += 1
-
-        case Opcode.SUB:
-            b = s.pop()
-            a = s.pop()
-            s.push(a - b)
             s.pc += 1
 
         case Opcode.DUP:
@@ -51,6 +59,7 @@ def step(state: VMState, program: Program) -> VMState:
             s.push(a)
             s.pc += 1
 
+        # Memory access
         case Opcode.LOAD:
             s.push(s.memory[instr.operand])
             s.pc += 1
@@ -60,20 +69,17 @@ def step(state: VMState, program: Program) -> VMState:
             s.memory[instr.operand] = val
             s.pc += 1
 
-        case Opcode.JZ:
-            val = s.pop()
-            if val == 0:
-                s.pc = instr.operand
-            else:
-                s.pc += 1
-
-        case Opcode.HALT:
-            s.halted = True
-
-        case Opcode.GT:
+        # Arithmetic & comparison
+        case Opcode.ADD:
             b = s.pop()
             a = s.pop()
-            s.push(1 if a > b else 0)
+            s.push(a + b)
+            s.pc += 1
+
+        case Opcode.SUB:
+            b = s.pop()
+            a = s.pop()
+            s.push(a - b)
             s.pc += 1
 
         case Opcode.MUL:
@@ -88,13 +94,11 @@ def step(state: VMState, program: Program) -> VMState:
             s.push(a // b if b != 0 else 0)
             s.pc += 1
 
-        case Opcode.CALL:
-            s.push(s.pc + 1)  # push return address
-            s.pc = instr.operand
-
-        case Opcode.RET:
-            addr = s.pop()
-            s.pc = addr
+        case Opcode.GT:
+            b = s.pop()
+            a = s.pop()
+            s.push(1 if a > b else 0)
+            s.pc += 1
 
     return s
 

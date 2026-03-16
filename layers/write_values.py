@@ -197,8 +197,8 @@ def make_gated_write_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, to
     b2 = torch.zeros(D_MODEL, dtype=torch.float64)
 
     write_groups = [
-        (DIM_MATCH_STACK, DIM_RESULT, [Opcode.PUSH, Opcode.ADD, Opcode.SUB, Opcode.DUP, Opcode.LOAD,
-                                       Opcode.GT, Opcode.MUL, Opcode.DIV, Opcode.CALL]),
+        (DIM_MATCH_STACK, DIM_RESULT, [Opcode.CALL, Opcode.PUSH, Opcode.DUP, Opcode.LOAD,
+                                       Opcode.ADD, Opcode.SUB, Opcode.MUL, Opcode.DIV, Opcode.GT]),
         (DIM_MATCH_SWAP_SP, DIM_RESULT, [Opcode.SWAP]),
         (DIM_MATCH_SWAP_SP1, DIM_RESULT2, [Opcode.SWAP]),
         (DIM_MATCH_MEM, DIM_STACK_TOP_VAL, [Opcode.STORE]),

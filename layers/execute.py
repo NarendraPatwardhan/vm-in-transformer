@@ -142,37 +142,9 @@ def make_execute_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.
     op_weights = [(DIM_FETCHED_OPERAND + k, 2.0**(k-1)) for k in range(N_OPERAND_BITS)]
     op_bias = sum(2.0**(k-1) for k in range(N_OPERAND_BITS))
 
-    # ── PUSH ──
-    h = _gate(h, Opcode.PUSH, op_weights, DIM_RESULT, op_bias)
-    h = _gate(h, Opcode.PUSH, [], DIM_SP_DELTA, 1.0)
+    # ── Control flow ──
 
-    # ── POP ──
-    h = _gate(h, Opcode.POP, [], DIM_SP_DELTA, -1.0)
-
-    # ── ADD ──
-    h = _gate(h, Opcode.ADD, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, 1.0)], DIM_RESULT)
-    h = _gate(h, Opcode.ADD, [], DIM_SP_DELTA, -1.0)
-
-    # ── SUB ──
-    h = _gate(h, Opcode.SUB, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, -1.0)], DIM_RESULT)
-    h = _gate(h, Opcode.SUB, [], DIM_SP_DELTA, -1.0)
-
-    # ── DUP ──
-    h = _gate(h, Opcode.DUP, [(DIM_STACK_TOP_VAL, 1.0)], DIM_RESULT)
-    h = _gate(h, Opcode.DUP, [], DIM_SP_DELTA, 1.0)
-
-    # ── SWAP ──
-    h = _gate(h, Opcode.SWAP, [(DIM_STACK_SEC_VAL, 1.0)], DIM_RESULT)
-    h = _gate(h, Opcode.SWAP, [(DIM_STACK_TOP_VAL, 1.0)], DIM_RESULT2)
-
-    # ── LOAD ──
-    h = _gate(h, Opcode.LOAD, [(DIM_MEM_VAL, 1.0)], DIM_RESULT)
-    h = _gate(h, Opcode.LOAD, [], DIM_SP_DELTA, 1.0)
-
-    # ── STORE ──
-    h = _gate(h, Opcode.STORE, [], DIM_SP_DELTA, -1.0)
-
-    # ── JZ: zero test + SP_DELTA=-1 ──
+    # JZ: zero test + SP_DELTA=-1
     flag_jz_dim = DIM_INSTR_FLAGS + Opcode.JZ.value
     W1[h, flag_jz_dim] = S
     W1[h, DIM_STACK_TOP_VAL] = 1.0
@@ -189,49 +161,68 @@ def make_execute_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.
     h += 3
     h = _gate(h, Opcode.JZ, [], DIM_SP_DELTA, -1.0)
 
-    # ── GT: prepare diff = sec - top (result computed in layer 5) ──
-    h = _gate(h, Opcode.GT, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, -1.0)], DIM_GT_DIFF)
-    h = _gate(h, Opcode.GT, [], DIM_SP_DELTA, -1.0)
-
-    # ── MUL: prepare sum=a+b, diff=a-b (squaring in layer 5) ──
-    h = _gate(h, Opcode.MUL, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, 1.0)], DIM_MUL_SUM)
-    h = _gate(h, Opcode.MUL, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, -1.0)], DIM_MUL_DIFF)
-    h = _gate(h, Opcode.MUL, [], DIM_SP_DELTA, -1.0)
-
-    # ── DIV: store numerator and denominator for layer 5 ──
-    h = _gate(h, Opcode.DIV, [(DIM_STACK_SEC_VAL, 1.0)], DIM_MUL_SUM)   # a
-    h = _gate(h, Opcode.DIV, [(DIM_STACK_TOP_VAL, 1.0)], DIM_MUL_DIFF)  # b
-    h = _gate(h, Opcode.DIV, [], DIM_SP_DELTA, -1.0)
-
-    # ── CALL: result = PC_index + 1 (return addr), SP_DELTA = +1 ──
-    # PC_PTR holds pos_enc of current PC. We need the integer PC index.
-    # We decode it from PC_PTR similar to operand decoding.
-    # PC column = PROGRAM_OFFSET + pc_index, so pc_index = column - PROGRAM_OFFSET.
-    # We have the pos_enc of the PC column, not the pc_index directly.
-    # Use a lookup: for each possible PC position, output pc_index + 1.
-    # But that's 256 hidden units. Let's use the operand instead (CALL takes an operand
-    # for the jump target). The return address = current PC + 1.
-    # We can compute return addr by decoding PC_PTR to an integer.
-    # PC column pos_enc → integer: same as operand decode but on PC_PTR dims.
-    #
-    # Actually, PC_PTR encodes the COLUMN index (PROGRAM_OFFSET + pc_index).
-    # To get pc_index, we decode the column index and subtract PROGRAM_OFFSET.
-    # The pos_enc is +1/-1 binary of the column index.
-    # pc_column_int = Σ 2^(k-1) * pe_k + (2^n-1)/2
-    # pc_index = pc_column_int - PROGRAM_OFFSET
-    # return_addr = pc_index + 1
-    #
-    # This is linear in the pe bits! So S-gating works.
+    # CALL: result = PC_index + 1 (return addr), SP_DELTA = +1
+    # PC_PTR encodes the COLUMN index (PROGRAM_OFFSET + pc_index).
+    # return_addr = pc_index + 1 = (decoded column int) - PROGRAM_OFFSET + 1
+    # This is linear in the pos_enc bits.
     pc_ptr_weights = [(DIM_PC_PTR + k, 2.0**(k-1)) for k in range(N_POS_BITS)]
     pc_ptr_bias = sum(2.0**(k-1) for k in range(N_POS_BITS)) - PROGRAM_OFFSET + 1
     h = _gate(h, Opcode.CALL, pc_ptr_weights, DIM_RESULT, pc_ptr_bias)
     h = _gate(h, Opcode.CALL, [], DIM_SP_DELTA, 1.0)
 
-    # ── RET: result = stack_top (return address), SP_DELTA = -1 ──
-    # stack_top holds the return address. We store it in RESULT for later use
-    # in the PC computation.
+    # RET: store stack_top (return address) for PC computation, SP_DELTA = -1
     h = _gate(h, Opcode.RET, [(DIM_STACK_TOP_VAL, 1.0)], DIM_RET_ADDR)
     h = _gate(h, Opcode.RET, [], DIM_SP_DELTA, -1.0)
+
+    # ── Stack manipulation ──
+
+    # PUSH: result = operand_int, SP_DELTA = +1
+    h = _gate(h, Opcode.PUSH, op_weights, DIM_RESULT, op_bias)
+    h = _gate(h, Opcode.PUSH, [], DIM_SP_DELTA, 1.0)
+
+    # POP: SP_DELTA = -1
+    h = _gate(h, Opcode.POP, [], DIM_SP_DELTA, -1.0)
+
+    # DUP: result = stack_top, SP_DELTA = +1
+    h = _gate(h, Opcode.DUP, [(DIM_STACK_TOP_VAL, 1.0)], DIM_RESULT)
+    h = _gate(h, Opcode.DUP, [], DIM_SP_DELTA, 1.0)
+
+    # SWAP: result = stack_sec (→ SP), result2 = stack_top (→ SP-1)
+    h = _gate(h, Opcode.SWAP, [(DIM_STACK_SEC_VAL, 1.0)], DIM_RESULT)
+    h = _gate(h, Opcode.SWAP, [(DIM_STACK_TOP_VAL, 1.0)], DIM_RESULT2)
+
+    # ── Memory access ──
+
+    # LOAD: result = mem_val, SP_DELTA = +1
+    h = _gate(h, Opcode.LOAD, [(DIM_MEM_VAL, 1.0)], DIM_RESULT)
+    h = _gate(h, Opcode.LOAD, [], DIM_SP_DELTA, 1.0)
+
+    # STORE: SP_DELTA = -1
+    h = _gate(h, Opcode.STORE, [], DIM_SP_DELTA, -1.0)
+
+    # ── Arithmetic & comparison ──
+
+    # ADD: result = stack_sec + stack_top, SP_DELTA = -1
+    h = _gate(h, Opcode.ADD, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, 1.0)], DIM_RESULT)
+    h = _gate(h, Opcode.ADD, [], DIM_SP_DELTA, -1.0)
+
+    # SUB: result = stack_sec - stack_top, SP_DELTA = -1
+    h = _gate(h, Opcode.SUB, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, -1.0)], DIM_RESULT)
+    h = _gate(h, Opcode.SUB, [], DIM_SP_DELTA, -1.0)
+
+    # MUL: prepare sum=a+b, diff=a-b (squaring in layer 5), SP_DELTA = -1
+    h = _gate(h, Opcode.MUL, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, 1.0)], DIM_MUL_SUM)
+    h = _gate(h, Opcode.MUL, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, -1.0)], DIM_MUL_DIFF)
+    h = _gate(h, Opcode.MUL, [], DIM_SP_DELTA, -1.0)
+
+    # DIV: store numerator and denominator for layer 5, SP_DELTA = -1
+    h = _gate(h, Opcode.DIV, [(DIM_STACK_SEC_VAL, 1.0)], DIM_MUL_SUM)
+    h = _gate(h, Opcode.DIV, [(DIM_STACK_TOP_VAL, 1.0)], DIM_MUL_DIFF)
+    h = _gate(h, Opcode.DIV, [], DIM_SP_DELTA, -1.0)
+
+    # GT: prepare diff = sec - top (result computed in layer 5), SP_DELTA = -1
+    h = _gate(h, Opcode.GT, [(DIM_STACK_SEC_VAL, 1.0), (DIM_STACK_TOP_VAL, -1.0)], DIM_GT_DIFF)
+    h = _gate(h, Opcode.GT, [], DIM_SP_DELTA, -1.0)
 
     return W1[:h], b1[:h], W2[:, :h], b2
 
@@ -313,25 +304,6 @@ def make_execute_nonlinear_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tens
 
     h = 0
 
-    # ── GT: is_positive(diff) ──
-    # GT_DIFF was computed in layer 4. Only active when GT flag is set.
-    # Use S-gated step: ReLU(S*flag + C*(diff - 0.5) - S) - ReLU(S*flag + C*(diff - 0.5) - S - 1)
-    C_GT = 100.0
-    S_GT = 100000.0  # must be >> C_GT * max_value
-    flag_gt_dim = DIM_INSTR_FLAGS + Opcode.GT.value
-
-    W1[h, flag_gt_dim] = S_GT
-    W1[h, DIM_GT_DIFF] = C_GT
-    b1[h] = -C_GT * 0.5 - S_GT
-
-    W1[h+1, flag_gt_dim] = S_GT
-    W1[h+1, DIM_GT_DIFF] = C_GT
-    b1[h+1] = -C_GT * 0.5 - S_GT - 1.0
-
-    W2[DIM_RESULT, h] = 1.0
-    W2[DIM_RESULT, h+1] = -1.0
-    h += 2
-
     # ── MUL: result = (sum^2 - diff^2) / 4 ──
     S_MUL = 1000.0
     flag_mul_dim = DIM_INSTR_FLAGS + Opcode.MUL.value
@@ -391,6 +363,23 @@ def make_execute_nonlinear_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tens
         W2[DIM_RESULT, h] = 1.0
         W2[DIM_RESULT, h+1] = -1.0
         h += 2
+
+    # ── GT: is_positive(diff) ──
+    C_GT = 100.0
+    S_GT = 100000.0
+    flag_gt_dim = DIM_INSTR_FLAGS + Opcode.GT.value
+
+    W1[h, flag_gt_dim] = S_GT
+    W1[h, DIM_GT_DIFF] = C_GT
+    b1[h] = -C_GT * 0.5 - S_GT
+
+    W1[h+1, flag_gt_dim] = S_GT
+    W1[h+1, DIM_GT_DIFF] = C_GT
+    b1[h+1] = -C_GT * 0.5 - S_GT - 1.0
+
+    W2[DIM_RESULT, h] = 1.0
+    W2[DIM_RESULT, h+1] = -1.0
+    h += 2
 
     assert h == hidden, f"Expected {hidden}, got {h}"
     return W1, b1, W2, b2

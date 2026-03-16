@@ -1,22 +1,11 @@
 """Construct weights for Layer 1: Instruction Decode.
 
-MLP that maps the 4-bit fetched opcode (in DIM_FETCHED_OPCODE) to an 11-dim
+MLP that maps the 4-bit fetched opcode (in DIM_FETCHED_OPCODE) to a 16-dim
 one-hot vector (in DIM_INSTR_FLAGS).
 
-Fetched opcode is in +1/-1 binary. Each opcode value 0..10 maps to one flag.
-
-For each opcode value v (0..10):
-  The 4-bit pattern p_v = encode_opcode(v) is a vector of +1/-1.
-  We need: if fetched_opcode == p_v, then instr_flags[v] = 1, else 0.
-
-  dot(fetched, p_v) = 4 if match, < 4 if mismatch (max mismatch = 2).
-
-  So: flag_v = ReLU(dot(fetched, p_v) - 3)
-    match:    ReLU(4 - 3) = 1  ✓
-    mismatch: ReLU(2 - 3) = 0  ✓  (worst case dot = 2)
-    mismatch: ReLU(0 - 3) = 0  ✓
-    mismatch: ReLU(-2 - 3) = 0 ✓
-    mismatch: ReLU(-4 - 3) = 0 ✓
+For each opcode value v (0x00..0x0F):
+  dot(fetched, p_v) = 4 if match, <= 2 if mismatch.
+  flag_v = ReLU(dot(fetched, p_v) - 3) = 1 if match, 0 otherwise.
 """
 
 import torch
@@ -32,7 +21,7 @@ def make_decode_weights() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, tor
 
     Returns (W1, b1, W2, b2) for: X_new = X + W2 @ ReLU(W1 @ X + b1) + b2
 
-    Hidden dim = N_INSTR_FLAGS (11).
+    Hidden dim = N_INSTR_FLAGS (16).
     Each hidden unit matches one opcode pattern.
     """
     hidden = N_INSTR_FLAGS
