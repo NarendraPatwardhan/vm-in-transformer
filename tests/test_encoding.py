@@ -34,7 +34,8 @@ def test_roundtrip_initial():
     assert recovered.pc == 0
     assert recovered.stack == []
     assert recovered.sp == -1
-    assert recovered.memory == [0] * 16
+    from transformer.config import N_MEMORY
+    assert recovered.memory == [0] * N_MEMORY
 
 
 def test_roundtrip_with_stack():
@@ -51,7 +52,8 @@ def test_roundtrip_with_stack():
 def test_roundtrip_with_memory():
     """Encode state with memory values, decode, verify."""
     prog = assemble("PUSH 42\nSTORE 3\nHALT")
-    mem = [0] * 16
+    from transformer.config import N_MEMORY
+    mem = [0] * N_MEMORY
     mem[3] = 42
     state = VMState(pc=2, stack=[], sp=-1, memory=mem)
     X = encode_state(state, prog)

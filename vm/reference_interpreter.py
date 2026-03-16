@@ -70,6 +70,32 @@ def step(state: VMState, program: Program) -> VMState:
         case Opcode.HALT:
             s.halted = True
 
+        case Opcode.GT:
+            b = s.pop()
+            a = s.pop()
+            s.push(1 if a > b else 0)
+            s.pc += 1
+
+        case Opcode.MUL:
+            b = s.pop()
+            a = s.pop()
+            s.push(a * b)
+            s.pc += 1
+
+        case Opcode.DIV:
+            b = s.pop()
+            a = s.pop()
+            s.push(a // b if b != 0 else 0)
+            s.pc += 1
+
+        case Opcode.CALL:
+            s.push(s.pc + 1)  # push return address
+            s.pc = instr.operand
+
+        case Opcode.RET:
+            addr = s.pop()
+            s.pc = addr
+
     return s
 
 

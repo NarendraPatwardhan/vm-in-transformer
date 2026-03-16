@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 class VMState:
     pc: int = 0
     stack: list[int] = field(default_factory=list)
-    memory: list[int] = field(default_factory=lambda: [0] * 16)
+    memory: list[int] = field(default_factory=lambda: [0] * 128)
     halted: bool = False
     sp: int = -1  # stack pointer (-1 = empty)
 

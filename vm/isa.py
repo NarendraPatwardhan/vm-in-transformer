@@ -16,12 +16,17 @@ class Opcode(IntEnum):
     STORE = 0x08
     JZ = 0x09
     HALT = 0x0A
+    GT = 0x0B       # pop b, a; push 1 if a > b, else 0
+    MUL = 0x0C      # pop b, a; push a * b
+    DIV = 0x0D      # pop b, a; push a // b (integer division)
+    CALL = 0x0E     # push PC+1 to return stack, jump to operand
+    RET = 0x0F      # pop return address, jump there
 
 
 # Which opcodes take an operand
-HAS_OPERAND = {Opcode.PUSH, Opcode.LOAD, Opcode.STORE, Opcode.JZ}
+HAS_OPERAND = {Opcode.PUSH, Opcode.LOAD, Opcode.STORE, Opcode.JZ, Opcode.CALL}
 
-NUM_OPCODES = len(Opcode)  # 11
+NUM_OPCODES = len(Opcode)  # 16
 
 
 class Instruction(NamedTuple):

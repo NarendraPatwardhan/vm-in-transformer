@@ -1,6 +1,6 @@
 """TransformerVM: executes programs by looping compiled transformer layers.
 
-Each iteration: one forward pass through 10 compiled layers = one instruction.
+Each iteration: one forward pass through 12 compiled layers = one instruction.
 No Python logic in the execution loop — all computation is in the weights.
 """
 
@@ -20,7 +20,7 @@ class TransformerVM:
     """Executes programs using compiled transformer layers.
 
     The entire instruction cycle (fetch, decode, execute, write-back, cleanup)
-    is implemented in 10 transformer layers with hardcoded weights.
+    is implemented in 12 transformer layers with hardcoded weights.
     The only Python in the loop is reading the opcode to check for HALT.
     """
 

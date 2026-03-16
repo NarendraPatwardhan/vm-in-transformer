@@ -3,17 +3,17 @@
 import math
 
 # Sequence layout
-N_SCRATCH = 4   # scratch columns for intermediate computation
-N_STACK = 16    # max stack depth
-N_MEMORY = 16   # memory cells
-N_PROGRAM = 32  # max program length
-SEQ_LEN = N_SCRATCH + N_STACK + N_MEMORY + N_PROGRAM  # 68
+N_SCRATCH = 4       # scratch columns for intermediate computation
+N_STACK = 64        # max stack depth
+N_MEMORY = 128      # memory cells
+N_PROGRAM = 256     # max program length
+SEQ_LEN = N_SCRATCH + N_STACK + N_MEMORY + N_PROGRAM  # 452
 
 # Section offsets in the sequence
 SCRATCH_OFFSET = 0
-STACK_OFFSET = N_SCRATCH          # 4
-MEMORY_OFFSET = STACK_OFFSET + N_STACK   # 20
-PROGRAM_OFFSET = MEMORY_OFFSET + N_MEMORY  # 36
+STACK_OFFSET = N_SCRATCH                   # 4
+MEMORY_OFFSET = STACK_OFFSET + N_STACK     # 68
+PROGRAM_OFFSET = MEMORY_OFFSET + N_MEMORY  # 196
 
 # We designate specific scratch columns for specific roles:
 COL_WORK = SCRATCH_OFFSET + 0    # main work column (fetched instr, computation)
@@ -39,47 +39,52 @@ DIM_SP_FLAG = 17        # 1 dim: 1.0 at current stack top position
 
 DIM_PC_FLAG = 18        # 1 dim: 1.0 at current program counter position
 
-DIM_POS_ENC = 19        # 7 dims: binary positional encoding (+1/-1)
-N_POS_BITS = int(math.ceil(math.log2(SEQ_LEN)))  # 7
+DIM_POS_ENC = 19        # N_POS_BITS dims: binary positional encoding (+1/-1)
+N_POS_BITS = int(math.ceil(math.log2(SEQ_LEN)))  # 9 (for 452 positions)
 
 # ── Scratch fields (used during execution pipeline) ──
-# These are written by attention/MLP layers during the fetch-decode-execute cycle.
-# They live in every column's vector but are only meaningful in scratch columns.
 
-DIM_FETCHED_OPCODE = 26    # 4 dims: opcode fetched from program
-DIM_FETCHED_OPERAND = 30   # 8 dims: operand fetched from program
-DIM_FETCHED_VALUE = 38     # 1 dim: value from the PC-pointed instruction col
+DIM_FETCHED_OPCODE = DIM_POS_ENC + N_POS_BITS          # 4 dims
+DIM_FETCHED_OPERAND = DIM_FETCHED_OPCODE + N_OPCODE_BITS  # 8 dims
+DIM_FETCHED_VALUE = DIM_FETCHED_OPERAND + N_OPERAND_BITS   # 1 dim
 
-DIM_INSTR_FLAGS = 39       # 11 dims: one-hot decoded instruction type
-N_INSTR_FLAGS = 11
+DIM_INSTR_FLAGS = DIM_FETCHED_VALUE + 1                 # 16 dims (one per opcode)
+N_INSTR_FLAGS = 16  # 0x00..0x0F
 
-DIM_STACK_TOP_VAL = 50     # 1 dim: value at stack[SP]
-DIM_STACK_SEC_VAL = 51     # 1 dim: value at stack[SP-1]
+DIM_STACK_TOP_VAL = DIM_INSTR_FLAGS + N_INSTR_FLAGS     # 1 dim
+DIM_STACK_SEC_VAL = DIM_STACK_TOP_VAL + 1               # 1 dim
 
-DIM_RESULT = 52            # 1 dim: computed result value
-DIM_RESULT2 = 53           # 1 dim: second result (for SWAP)
+DIM_RESULT = DIM_STACK_SEC_VAL + 1                      # 1 dim
+DIM_RESULT2 = DIM_RESULT + 1                            # 1 dim (for SWAP)
 
-DIM_JUMP_FLAG = 54         # 1 dim: 1.0 if should jump
-DIM_ZERO_TEST = 55         # 1 dim: 1.0 if stack top was zero
+DIM_JUMP_FLAG = DIM_RESULT2 + 1                         # 1 dim
+DIM_ZERO_TEST = DIM_JUMP_FLAG + 1                       # 1 dim
 
-DIM_SP_DELTA = 56          # 1 dim: stack pointer change (+1, 0, -1, -2)
+DIM_SP_DELTA = DIM_ZERO_TEST + 1                        # 1 dim
+DIM_MEM_VAL = DIM_SP_DELTA + 1                          # 1 dim
 
-DIM_MEM_VAL = 57           # 1 dim: value read from memory
+# MUL/DIV intermediates (computed in layer 4a, used in layer 4b)
+DIM_MUL_SUM = DIM_MEM_VAL + 1                          # 1 dim: a + b
+DIM_MUL_DIFF = DIM_MUL_SUM + 1                         # 1 dim: a - b
+DIM_GT_DIFF = DIM_MUL_DIFF + 1                         # 1 dim: a - b for GT
+
+# CALL/RET: return address stored as PC+1 value
+DIM_RET_ADDR = DIM_GT_DIFF + 1                         # 1 dim: return address (PC index)
 
 # Pointer storage (positional encodings of target positions)
-DIM_PC_PTR = 58            # 7 dims: pos_enc of PC position
-DIM_SP_PTR = 65            # 7 dims: pos_enc of SP position
-DIM_SP_M1_PTR = 72         # 7 dims: pos_enc of SP-1 position
-DIM_OPERAND_PTR = 79       # 7 dims: pos_enc derived from operand (for LOAD/STORE/JZ)
-DIM_NEW_SP_PTR = 86        # 7 dims: pos_enc of new SP position
-DIM_NEW_PC_PTR = 93        # 7 dims: pos_enc of new PC position
+DIM_PC_PTR = DIM_RET_ADDR + 1                          # N_POS_BITS dims
+DIM_SP_PTR = DIM_PC_PTR + N_POS_BITS                    # N_POS_BITS dims
+DIM_SP_M1_PTR = DIM_SP_PTR + N_POS_BITS                # N_POS_BITS dims
+DIM_OPERAND_PTR = DIM_SP_M1_PTR + N_POS_BITS           # N_POS_BITS dims
+DIM_NEW_SP_PTR = DIM_OPERAND_PTR + N_POS_BITS          # N_POS_BITS dims
+DIM_NEW_PC_PTR = DIM_NEW_SP_PTR + N_POS_BITS           # N_POS_BITS dims
 
 # Total model dimension
-D_MODEL = DIM_NEW_PC_PTR + N_POS_BITS  # 100
+D_MODEL = DIM_NEW_PC_PTR + N_POS_BITS
 N_AUX = 0
 
 # ── Transformer params ──
 N_HEADS = 2
-HEAD_DIM = N_POS_BITS      # 7: full pos encoding width for reliable addressing
-N_LAYERS = 10              # fetch+decode+ptrs+read+exec+newptrs+matchcount+gatedwrite+flags+cleanup
+HEAD_DIM = N_POS_BITS      # full pos encoding width for reliable addressing
+N_LAYERS = 12              # fetch+decode+ptrs+read+exec_linear+exec_nonlinear+newptrs+matchcount+gatedwrite+flags+cleanup+cleanup2
 TEMPERATURE = 50.0         # high temp drives softmax toward hardmax

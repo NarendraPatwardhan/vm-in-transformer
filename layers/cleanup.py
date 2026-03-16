@@ -25,6 +25,7 @@ from transformer.config import (
     DIM_RESULT, DIM_RESULT2,
     DIM_JUMP_FLAG, DIM_ZERO_TEST, DIM_SP_DELTA,
     DIM_MEM_VAL,
+    DIM_MUL_SUM, DIM_MUL_DIFF, DIM_GT_DIFF, DIM_RET_ADDR,
     DIM_PC_PTR, DIM_SP_PTR, DIM_SP_M1_PTR, DIM_OPERAND_PTR,
     DIM_NEW_SP_PTR, DIM_NEW_PC_PTR,
 )
@@ -57,6 +58,10 @@ def make_cleanup_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.
     scratch_dims.append(DIM_ZERO_TEST)
     scratch_dims.append(DIM_SP_DELTA)
     scratch_dims.append(DIM_MEM_VAL)
+    scratch_dims.append(DIM_MUL_SUM)
+    scratch_dims.append(DIM_MUL_DIFF)
+    scratch_dims.append(DIM_GT_DIFF)
+    scratch_dims.append(DIM_RET_ADDR)
 
     # Pointers
     scratch_dims.extend(range(DIM_PC_PTR, DIM_PC_PTR + N_POS_BITS))
