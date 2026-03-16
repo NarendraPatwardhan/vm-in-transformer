@@ -237,60 +237,14 @@ def make_execute_nonlinear_mlp() -> tuple[torch.Tensor, torch.Tensor, torch.Tens
     GT: result = is_positive(diff) = step function at 0.5.
         Uses: ReLU(C*(x - 0.5)) - ReLU(C*(x - 0.5) - 1) for integer x.
 
-    DIV: result = a // b. For bounded integers, use piecewise linear approx.
-         a // b = floor(a/b). For integer division by specific b values,
-         use: a // b = Σ_{k=1}^{max} ReLU(a - k*b + 0.5) clamped.
-         This requires max/b hidden units per divisor value.
-         For practical use: approximate with a lookup or iterative approach.
-         SIMPLIFICATION: Use the identity floor(a/b) = (a - (a mod b)) / b.
-         But mod is also nonlinear...
+    DIV: result = floor(a / b). Counts how many times b fits into a:
+         floor(a/b) = Σ_{q=1}^{Q} step(a - q*b) where each step uses
+         two S-gated hidden units. Q=127 handles quotients up to 127.
 
-    For the prototype, implement MUL and GT precisely, and DIV approximately
-    (correct for common small divisors via lookup).
+    GT: result = (a > b). Step function via scaled ReLU clamping.
     """
-    # MUL: squaring via sum-of-ReLUs
-    # For integer x in [-M, M]:
-    # x^2 = 2 * Σ_{k=1}^{M} [ReLU(x - k + 0.5) + ReLU(-x - k + 0.5)]
-    # Verify: x=3: 2*(ReLU(2.5)+ReLU(1.5)+ReLU(0.5) + 0+0+0) = 2*(2.5+1.5+0.5) = 9 ✓
-    # Each k contributes 2 hidden units. For M=500: 1000 units per squaring.
-    # Need 2 squarings (sum and diff), so 2000 units for MUL.
-    # Plus GT: 2 units.
-    # Plus DIV: we'll do a simple lookup for divisors 1-16, ~256 units.
-    # Total: ~2300 hidden units. Large but feasible.
-
-    M_SQ = 500  # max value for squaring (handles products up to 250*250)
-
-    # GT: 2 units
-    # MUL: 2 * 2*M_SQ = 2000 units
-    # DIV: lookup for divisors 1-32, quotients 0-255: use a different approach
-    #   For each possible divisor d (1..32), compute floor(a/d) via:
-    #   floor(a/d) = Σ_{k=1}^{255} ReLU(a - k*d + 0.5) clamped
-    #   But this is O(255*32) = 8160 units. Too many.
-    #
-    # SIMPLER DIV approach: for bounded a,b, use repeated subtraction logic.
-    # Actually, floor(a/b) for integer a >= 0, b >= 1:
-    # = number of times b fits into a
-    # = Σ_{q=1}^{max_q} step(a - q*b + 0.5)
-    # where step(x) = ReLU(C*x) - ReLU(C*x - 1)
-    #
-    # For max quotient Q=255 and max divisor D=255: need Q hidden units per (2 each).
-    # But b is variable! We need the step to depend on both a AND b.
-    # step(a - q*b + 0.5) involves a linear combination of a and b.
-    # h_q = ReLU(a - q*b + 0.5) — this IS a linear combination (a + (-q)*b + 0.5).
-    # So we can compute it directly in the MLP!
-    #
-    # floor(a/b) = Σ_{q=1}^{Q} [ReLU(C*(a - q*b + 0.5)) - ReLU(C*(a - q*b + 0.5) - 1)]
-    # where C = 100 (scaling for clean step).
-    #
-    # For Q=127 (max quotient): 127 * 2 = 254 hidden units. Reasonable!
-    # But we need these GATED by DIV flag. Use S-gating on top.
-    #
-    # Actually, the step function approach gives us floor(a/b) = count of q
-    # where a >= q*b. Each step contributes 1. For Q steps: 2Q hidden units.
-    #
-    # Let's do Q=127 for now (handles a up to 127*255 ≈ 32000).
-
-    Q_DIV = 127  # max quotient
+    M_SQ = 500   # max value for squaring (products up to 250*250)
+    Q_DIV = 127  # max quotient for integer division
 
     hidden_gt = 2
     hidden_mul = 2 * 2 * M_SQ  # 2 squarings

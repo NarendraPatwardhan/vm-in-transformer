@@ -70,22 +70,8 @@ def make_flag_attention_weights(
     W_K[0, flag_dim] = 1.0  # keys read the flag
 
     W_Q = torch.zeros(HEAD_DIM, D_MODEL, dtype=torch.float64)
-    # Q is just a constant — all positions want to attend to the flagged one.
-    # We achieve this by making Q project a constant (bias handled externally)
-    # Actually: scores[i,j] = (W_Q x_i)^T (W_K x_j) = x_i^T W_Q^T W_K x_j
-    # We want this to be large when x_j has flag=1.
-    # If W_Q = 0 and we add a bias... but our attention doesn't support bias.
-    # Instead: W_Q reads from a dimension that is always 1 for all columns.
-    # The type_tag dims sum to 1 for all columns, but they vary.
-    # Simpler: we make all queries project to a constant by reading from
-    # a dimension we set to 1. We'll use the trick of reading the flag itself
-    # from the query side too — but only the flagged column has it.
-    # That gives self-attention on the flagged column, not broadcast.
-
-    # Better approach: use the positional encoding trick.
-    # Store the flagged position's pos_enc in all scratch columns' pointer dims.
-    # Then use standard pointer attention.
-    # This is better handled at the weight compiler level.
+    # Not directly usable for broadcast attention — caller should set up
+    # pointers via the weight compiler instead.
 
     # For now, return identity-style weights (caller should set up pointers)
     return make_self_attention_weights()

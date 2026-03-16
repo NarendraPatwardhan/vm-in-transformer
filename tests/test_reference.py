@@ -75,26 +75,6 @@ def test_jz_not_taken():
 def test_countdown():
     """Count from 3 to 0 using a loop."""
     prog = assemble(
-        "PUSH 3\n"   # 0: push initial counter
-        "DUP\n"      # 1: dup counter for JZ test
-        "JZ 6\n"     # 2: if 0, jump to HALT
-        "PUSH 1\n"   # 3: push 1
-        "SUB\n"      # 4: counter - 1
-        "JZ 7\n"     # 5: unconditional jump hack: push 0 first...
-        # Actually let's do a simpler loop
-    )
-    # Simpler countdown
-    prog = assemble(
-        "PUSH 3\n"    # 0: initial value
-        "PUSH 1\n"    # 1: subtract 1
-        "SUB\n"       # 2: counter--
-        "DUP\n"       # 3: dup for test
-        "JZ 6\n"      # 4: if 0, exit loop
-        "PUSH 1\n"    # 5: push 1 for next sub
-        "SUB\n"       # 6... wait, we need to loop back
-    )
-    # Even simpler - just test a basic loop
-    prog = assemble(
         "PUSH 3\n"    # 0: initial value
         "DUP\n"       # 1: dup for test
         "JZ 7\n"      # 2: if 0, jump to halt
